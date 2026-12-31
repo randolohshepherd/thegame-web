@@ -1,0 +1,166 @@
+{
+  "ambience": [
+    "water",
+    "fountain",
+    "lava",
+    "steam",
+    "crystals",
+    "forge",
+    "wind",
+    "breath"
+  ],
+  "recipes": {
+    "hit": [
+      "hit_1.wav",
+      "hit_2.wav",
+      "hit_3.wav"
+    ],
+    "crit": [
+      "crit.wav"
+    ],
+    "hurt": [
+      "hurt_1.wav",
+      "hurt_2.wav"
+    ],
+    "kill": [
+      "kill_1.wav",
+      "kill_2.wav"
+    ],
+    "death": [
+      "death.wav"
+    ],
+    "levelup": [
+      "levelup.wav"
+    ],
+    "door_open": [
+      "door_open.wav"
+    ],
+    "door_close": [
+      "door_close.wav"
+    ],
+    "door_kick": [
+      "door_kick_1.wav",
+      "door_kick_2.wav"
+    ],
+    "chest": [
+      "chest.wav"
+    ],
+    "coins": [
+      "coins_1.wav",
+      "coins_2.wav",
+      "coins_3.wav"
+    ],
+    "pickup": [
+      "pickup_1.wav",
+      "pickup_2.wav"
+    ],
+    "drink": [
+      "drink.wav"
+    ],
+    "eat": [
+      "eat.wav"
+    ],
+    "stairs": [
+      "stairs.wav"
+    ],
+    "bow": [
+      "bow_1.wav",
+      "bow_2.wav"
+    ],
+    "throw": [
+      "throw.wav"
+    ],
+    "zap_fire": [
+      "zap_fire.wav"
+    ],
+    "zap_frost": [
+      "zap_frost.wav"
+    ],
+    "zap_lightning": [
+      "zap_lightning.wav"
+    ],
+    "zap_sleep": [
+      "zap_sleep.wav"
+    ],
+    "spell": [
+      "spell.wav"
+    ],
+    "mimic": [
+      "mimic.wav"
+    ],
+    "squeak": [
+      "squeak_1.wav",
+      "squeak_2.wav"
+    ],
+    "screech": [
+      "screech_1.wav",
+      "screech_2.wav"
+    ],
+    "gibber": [
+      "gibber_1.wav",
+      "gibber_2.wav",
+      "gibber_3.wav"
+    ],
+    "growl": [
+      "growl_1.wav",
+      "growl_2.wav"
+    ],
+    "hiss": [
+      "hiss.wav"
+    ],
+    "rattle": [
+      "rattle_1.wav",
+      "rattle_2.wav"
+    ],
+    "moan": [
+      "moan_1.wav",
+      "moan_2.wav"
+    ],
+    "roar": [
+      "roar_1.wav",
+      "roar_2.wav"
+    ],
+    "gurgle": [
+      "gurgle.wav"
+    ],
+    "yowl": [
+      "yowl.wav"
+    ],
+    "grind": [
+      "grind.wav"
+    ],
+    "crackle": [
+      "crackle.wav"
+    ],
+    "hum": [
+      "hum.wav"
+    ],
+    "laugh": [
+      "laugh.wav"
+    ],
+    "water": [
+      "water.wav"
+    ],
+    "fountain": [
+      "fountain.wav"
+    ],
+    "lava": [
+      "lava.wav"
+    ],
+    "steam": [
+      "steam.wav"
+    ],
+    "crystals": [
+      "crystals.wav"
+    ],
+    "forge": [
+      "forge.wav"
+    ],
+    "wind": [
+      "wind.wav"
+    ],
+    "breath": [
+      "breath.wav"
+    ]
+  }
+}

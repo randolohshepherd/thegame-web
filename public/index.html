@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Game — Browser Edition</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23141824'/><text x='32' y='45' font-size='38' text-anchor='middle' fill='%23ebb949'>⚔</text></svg>" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
+</head>
+<body>
+  <!-- Loading overlay while Pyodide boots -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="loading-emblem">⚔</div>
+      <h1>The Game</h1>
+      <p id="loading-status">Loading Python WebAssembly runtime…</p>
+      <div class="loading-bar"><div id="loading-fill" class="loading-fill"></div></div>
+      <p class="loading-sub">Runs 100% locally in your browser · No server required</p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app" class="app hidden">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand">The Game</span>
+        <span class="divider">·</span>
+        <span id="location-title" class="location-title">Loading…</span>
+        <div id="status-badges" class="status-badges"></div>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-sound" class="icon-btn" title="Toggle Sound & Ambience (M)">🔇 Sound Off</button>
+        <button id="btn-dpad" class="icon-btn" title="Toggle On-Screen Compass">🧭 Pad</button>
+        <button id="btn-save" class="icon-btn" title="Save Game (Ctrl+S)">💾 Save</button>
+        <button id="btn-game-menu" class="icon-btn" title="Load, New Game, Export/Import Save">⚙ Game</button>
+        <button id="btn-help" class="icon-btn" title="Controls & Map Legend (?)">? Help</button>
+      </div>
+    </header>
+
+    <!-- Primary Workspace -->
+    <main class="workspace">
+      <!-- Left Column: HUD + Interactive Map + Action Bar + Story Log -->
+      <section class="play-column">
+        <!-- Stats HUD -->
+        <div class="hud">
+          <div class="stat-meter">
+            <span class="stat-label">HP</span>
+            <div class="meter-track"><div id="hp-fill" class="meter-fill hp"></div></div>
+            <span id="hp-text" class="stat-value">20/20</span>
+          </div>
+          <div class="stat-meter">
+            <span class="stat-label">MP</span>
+            <div class="meter-track"><div id="mp-fill" class="meter-fill mp"></div></div>
+            <span id="mp-text" class="stat-value">10/10</span>
+          </div>
+          <div class="stat-meter compact">
+            <span class="stat-label">XP</span>
+            <div class="meter-track"><div id="xp-fill" class="meter-fill xp"></div></div>
+            <span id="xp-text" class="stat-value">Lv 1</span>
+          </div>
+          <div class="stat-chips">
+            <span class="chip" title="Total Attack">⚔ <strong id="stat-atk">0</strong></span>
+            <span class="chip" title="Total Defense">🛡 <strong id="stat-def">0</strong></span>
+            <span class="chip gold" title="Gold">🪙 <strong id="stat-gold">0</strong></span>
+            <span class="chip muted" title="Revivals / Turn">↻ <span id="stat-revivals">0</span></span>
+          </div>
+        </div>
+
+        <!-- Map Container -->
+        <div class="map-wrap">
+          <canvas id="map-canvas"></canvas>
+          <div id="aim-banner" class="aim-banner hidden">
+            <span id="aim-text">Aim: click a direction on the map or press a direction key</span>
+            <button id="btn-aim-cancel" class="pill danger small">Cancel (Esc)</button>
+          </div>
+          <div id="map-toast" class="map-toast hidden"></div>
+          <div id="map-tooltip" class="map-tooltip hidden"></div>
+          <div class="map-controls">
+            <button id="btn-zoom-in" class="mini-btn" title="Zoom In">+</button>
+            <button id="btn-zoom-out" class="mini-btn" title="Zoom Out">−</button>
+          </div>
+          <!-- Optional On-Screen 8-Way Compass Pad -->
+          <div id="dpad" class="dpad hidden" aria-label="Directional Movement Pad">
+            <button data-dir="northwest" title="Northwest (Q)">↖</button>
+            <button data-dir="north" title="North (W / ↑)">↑</button>
+            <button data-dir="northeast" title="Northeast (E)">↗</button>
+            <button data-dir="west" title="West (A / ←)">←</button>
+            <button data-cmd="wait" title="Wait 1 turn (Space / .)">•</button>
+            <button data-dir="east" title="East (D / →)">→</button>
+            <button data-dir="southwest" title="Southwest (Z)">↙</button>
+            <button data-dir="south" title="South (S / ↓)">↓</button>
+            <button data-dir="southeast" title="Southeast (X)">↘</button>
+          </div>
+        </div>
+
+        <!-- Dynamic Contextual Action Bar -->
+        <div id="action-bar" class="action-bar"></div>
+
+        <!-- Story Log & Inline Dialogue Choices -->
+        <div class="story-wrap">
+          <div id="story-log" class="story-log" role="log" aria-live="polite"></div>
+          <div id="dialogue-box" class="dialogue-box hidden"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Pack/Gear & Journal Sidebar -->
+      <aside class="sidebar">
+        <div class="side-tabs">
+          <button class="side-tab active" data-tab="pack">🎒 Pack &amp; Gear</button>
+          <button class="side-tab" data-tab="journal">📜 Story &amp; Journal</button>
+        </div>
+
+        <!-- Pack & Gear Tab -->
+        <div id="tab-pack" class="tab-panel active">
+          <div class="panel-section">
+            <h3>Equipped</h3>
+            <div id="gear-grid" class="gear-grid"></div>
+          </div>
+          <div class="panel-section">
+            <h3>Backpack <span id="pack-count" class="muted-count"></span></h3>
+            <div id="inventory-list" class="inventory-list"></div>
+          </div>
+        </div>
+
+        <!-- Story & Journal Tab -->
+        <div id="tab-journal" class="tab-panel">
+          <div class="panel-section">
+            <h3 id="story-title" class="story-heading">Your Quest</h3>
+            <p id="story-goal" class="goal-card"></p>
+            <p id="story-stage" class="stage-note hidden"></p>
+          </div>
+          <div id="quests-section" class="panel-section hidden">
+            <h3>Side Quests</h3>
+            <ul id="quests-list" class="quests-list"></ul>
+          </div>
+          <div class="panel-section">
+            <h3>Journal</h3>
+            <ul id="journal-list" class="journal-list"></ul>
+          </div>
+          <div class="panel-section score-footer">
+            <span>Score: <strong id="story-score">0</strong></span>
+            <span>Deepest: <strong id="story-deepest">1</strong></span>
+            <span>Turn: <strong id="story-turn">0</strong></span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Merchant Trade Modal -->
+  <div id="modal-trade" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2 id="trade-title">Trade</h2>
+        <div class="trade-gold">Your Gold: 🪙 <strong id="trade-gold">0</strong></div>
+        <button class="close-btn" data-close="modal-trade">✕</button>
+      </div>
+      <div class="trade-columns">
+        <div class="trade-col">
+          <h3>Buy</h3>
+          <div id="trade-buy-list" class="trade-list"></div>
+        </div>
+        <div class="trade-col">
+          <h3>Sell</h3>
+          <div id="trade-sell-list" class="trade-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game / Save Management Modal -->
+  <div id="modal-game" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Game &amp; Saves</h2>
+        <button class="close-btn" data-close="modal-game">✕</button>
+      </div>
+      <div class="modal-body stack">
+        <p class="muted-text">The game automatically saves in your browser at each new depth. You can also export/import saves compatible with the desktop version's <code>save.json</code>.</p>
+        <button id="btn-modal-save" class="action-wide primary">💾 Save Now</button>
+        <button id="btn-modal-load" class="action-wide">↩ Load Last Save</button>
+        <button id="btn-modal-export" class="action-wide">⬇ Export save.json</button>
+        <label class="action-wide file-btn">
+          ⬆ Import save.json
+          <input id="input-import-save" type="file" accept=".json,application/json" hidden />
+        </label>
+        <hr class="sep" />
+        <button id="btn-modal-new" class="action-wide danger">✦ Start New Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Visual Map Legend Modal -->
+  <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>Controls &amp; Map Legend</h2>
+        <button class="close-btn" data-close="modal-help">✕</button>
+      </div>
+      <div class="modal-body help-body">
+        <div class="controls-grid">
+          <div>
+            <h3>Movement</h3>
+            <ul class="key-list">
+              <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> — Walk 4-way</li>
+              <li><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>X</kbd> or Numpad <kbd>7</kbd><kbd>9</kbd><kbd>1</kbd><kbd>3</kbd> — Walk diagonally</li>
+              <li><kbd>Shift</kbd> + direction — Run straight</li>
+              <li><strong>Click adjacent tile</strong> — Step, attack, talk, or open</li>
+              <li><strong>Click distant seen tile</strong> — Auto-walk there</li>
+              <li><kbd>Space</kbd> / <kbd>.</kbd> / Click <strong>Hero</strong> — Wait 1 turn</li>
+              <li><kbd>&lt;</kbd> / <kbd>&gt;</kbd> / <kbd>Enter</kbd> — Climb stairs</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Actions &amp; Shortcuts</h3>
+            <ul class="key-list">
+              <li><kbd>1</kbd>–<kbd>9</kbd> — Pick conversation choice</li>
+              <li><kbd>T</kbd> / <kbd>G</kbd> — Take items here</li>
+              <li><kbd>F</kbd> — Fire bow / throw dagger (aim on map)</li>
+              <li><kbd>V</kbd> — Zap wand (aim on map)</li>
+              <li><kbd>K</kbd> — Kick foe or locked chest</li>
+              <li><kbd>O</kbd> / <kbd>C</kbd> — Open / Close door or chest</li>
+              <li><kbd>R</kbd> / <kbd>L</kbd> — Look around / Look that way</li>
+              <li><kbd>M</kbd> — Toggle sound · <kbd>Ctrl+S</kbd> — Save</li>
+            </ul>
+          </div>
+        </div>
+        <h3>Map Legend</h3>
+        <div id="legend-container" class="legend-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog -->
+  <div id="modal-confirm" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card small">
+      <div class="modal-header">
+        <h2 id="confirm-title">Confirm</h2>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message"></p>
+        <div class="confirm-actions">
+          <button id="confirm-yes" class="pill primary">Yes</button>
+          <button id="confirm-no" class="pill">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
