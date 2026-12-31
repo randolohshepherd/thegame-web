@@ -75,7 +75,10 @@ export class MapRenderer {
     const ro = new ResizeObserver(() => this._resize());
     ro.observe(this.canvas.parentElement);
 
-    this.canvas.addEventListener("mousemove", (e) => {
+    let downPos = null;
+
+    this.canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
       const coords = this._screenToTile(e.clientX, e.clientY);
       this.hoverTile = coords;
       if (this.aimMode && this.state) {
@@ -87,24 +90,38 @@ export class MapRenderer {
       }
     });
 
-    this.canvas.addEventListener("mouseleave", () => {
+    this.canvas.addEventListener("pointerleave", () => {
       this.hoverTile = null;
       this.aimDir = null;
       if (this.cb.onHoverChange) this.cb.onHoverChange(null);
     });
 
-    this.canvas.addEventListener("click", (e) => {
-      if (!this.state) return;
+    this.canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      downPos = { x: e.clientX, y: e.clientY };
+    });
+
+    this.canvas.addEventListener("pointerup", (e) => {
+      if (!this.state || !downPos) return;
+      if (e.button !== 0 && e.pointerType === "mouse") {
+        downPos = null;
+        return;
+      }
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      downPos = null;
+      // Allow up to 16px jitter on click/tap so slight mouse/finger movement still registers
+      if (dist > 16) return;
+
       const coords = this._screenToTile(e.clientX, e.clientY);
+      const snapped = this._snapDirection(coords.x, coords.y);
       if (this.aimMode) {
-        const dir = this._snapDirection(coords.x, coords.y);
-        if (dir && this.cb.onAimCommit) {
-          this.cb.onAimCommit(dir.name);
+        if (snapped && this.cb.onAimCommit) {
+          this.cb.onAimCommit(snapped.name);
         }
         return;
       }
       if (this.cb.onTileClick) {
-        this.cb.onTileClick(coords.x, coords.y);
+        this.cb.onTileClick(coords.x, coords.y, snapped ? snapped.name : null);
       }
     });
 
@@ -131,9 +148,10 @@ export class MapRenderer {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
     const dpr = window.devicePixelRatio || 1;
-    this.cssW = Math.max(100, Math.floor(rect.width));
-    this.cssH = Math.max(100, Math.floor(rect.height));
+    this.cssW = Math.floor(rect.width);
+    this.cssH = Math.floor(rect.height);
     this.canvas.width = Math.floor(this.cssW * dpr);
     this.canvas.height = Math.floor(this.cssH * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -141,10 +159,13 @@ export class MapRenderer {
 
   _screenToTile(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
+    if (Math.abs(rect.width - this.cssW) > 2 || Math.abs(rect.height - this.cssH) > 2) {
+      this._resize();
+    }
     const sx = clientX - rect.left;
     const sy = clientY - rect.top;
-    const originX = this.cssW / 2 - (this.camX + 0.5) * this.tileSize;
-    const originY = this.cssH / 2 - (this.camY + 0.5) * this.tileSize;
+    const originX = Math.round(this.cssW / 2 - (this.camX + 0.5) * this.tileSize);
+    const originY = Math.round(this.cssH / 2 - (this.camY + 0.5) * this.tileSize);
     return {
       x: Math.floor((sx - originX) / this.tileSize),
       y: Math.floor((sy - originY) / this.tileSize),

@@ -532,8 +532,12 @@ def revive_from_save(saved_json: str) -> str:
     })
 
 
-def find_path(tx: int, ty: int, max_steps: int = 40) -> str:
-    """Shortest path of direction names from player to (tx, ty) through seen passable tiles."""
+def find_path(tx: int, ty: int, max_steps: int = 80) -> str:
+    """Shortest path of direction names from player to (tx, ty) through seen passable tiles.
+
+    Routes through unlocked closed doors (emitting an extra step to open them) and
+    allows targeting a monster, person, merchant, or closed door at the goal square.
+    """
     assert GAME is not None
     level = GAME.level
     start = GAME.pos
@@ -541,8 +545,6 @@ def find_path(tx: int, ty: int, max_steps: int = 40) -> str:
     if start == goal:
         return json.dumps([])
 
-    # Allow walking right up to a closed door, monster, or person on the goal tile.
-    delta_to_dir = {delta: name for name, delta in floor.MOVES.items()}
     seen = level.seen | floor.visible(level, start)
     if goal not in seen:
         return json.dumps([])
@@ -551,11 +553,12 @@ def find_path(tx: int, ty: int, max_steps: int = 40) -> str:
         m.at for m in level.monsters if m.alive and m.at and m.at != goal
     } | {
         e.at for r in level.rooms.values() for e in r.encounters
-        if e.at and not e.glyph and e.at != goal
+        if e.at and not e.glyph and e.kind in ("character", "merchant") and e.at != goal
     }
 
     q = deque([start])
-    came_from: dict[tuple[int, int], tuple[tuple[int, int], str] | None] = {start: None}
+    # came_from[pos] = (prev_pos, dir_name, extra_open_step)
+    came_from: dict[tuple[int, int], tuple[tuple[int, int], str, bool] | None] = {start: None}
     dist: dict[tuple[int, int], int] = {start: 0}
 
     # Prefer cardinal directions slightly for natural movement
@@ -579,25 +582,33 @@ def find_path(tx: int, ty: int, max_steps: int = 40) -> str:
                 continue
             if nxt in blocked_entities:
                 continue
-            if nxt == goal:
-                # Reaching the goal is allowed if we can step there OR if it's an adjacent bump target
-                t_goal = floor.tile(level, nxt)
-                if t_goal == floor.WALL or t_goal == floor.ROCK:
+
+            t_nxt = floor.tile(level, nxt)
+            if t_nxt == floor.WALL or t_nxt == floor.ROCK:
+                continue
+            if dx != 0 and dy != 0:
+                # Never squeeze diagonally past a wall corner or through a doorway
+                if floor.tile(level, (cur[0] + dx, cur[1])) == floor.WALL or \
+                   floor.tile(level, (cur[0], cur[1] + dy)) == floor.WALL:
                     continue
-                if dx != 0 and dy != 0:
-                    # Don't squeeze diagonally through doorway corners
-                    if floor.tile(level, (cur[0] + dx, cur[1])) == floor.WALL or \
-                       floor.tile(level, (cur[0], cur[1] + dy)) == floor.WALL:
-                        continue
-                came_from[nxt] = (cur, dname)
+                if t_nxt == floor.DOOR or floor.tile(level, cur) == floor.DOOR:
+                    continue
+
+            if nxt == goal:
+                came_from[nxt] = (cur, dname, False)
                 found = True
                 break
-            if floor.shut(level, nxt):
+
+            # Allow routing through unlocked closed doors (takes 1 bump to open + 1 to enter)
+            is_shut = floor.shut(level, nxt)
+            if is_shut and level.doors.get(nxt) == "locked":
                 continue
-            if not floor.can_step(level, cur, nxt):
+
+            if not is_shut and not floor.can_step(level, cur, nxt):
                 continue
-            came_from[nxt] = (cur, dname)
-            dist[nxt] = dist[cur] + 1
+
+            came_from[nxt] = (cur, dname, is_shut)
+            dist[nxt] = dist[cur] + (2 if is_shut else 1)
             q.append(nxt)
         if found:
             break
@@ -608,8 +619,10 @@ def find_path(tx: int, ty: int, max_steps: int = 40) -> str:
     steps: list[str] = []
     cur = goal
     while came_from[cur] is not None:
-        prev, dname = came_from[cur]  # type: ignore[misc]
+        prev, dname, needs_open = came_from[cur]  # type: ignore[misc]
         steps.append(dname)
+        if needs_open:
+            steps.append(dname)
         cur = prev
     steps.reverse()
     return json.dumps(steps)

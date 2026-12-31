@@ -8,8 +8,8 @@
  */
 
 import { WebAudioEngine } from "./audio.js";
-import { GameEngine } from "./engine.js";
-import { MapRenderer } from "./mapRenderer.js";
+import { GameEngine } from "./engine.js?v=3";
+import { MapRenderer } from "./mapRenderer.js?v=3";
 import { renderLegendIcon } from "./sprites.js";
 
 const SAVE_KEY = "thegame_web_save_v1";
@@ -112,6 +112,9 @@ const els = {
   storyLog: $("story-log"),
   dialogueBox: $("dialogue-box"),
   tabPackBadge: $("tab-pack-badge"),
+  tabGearBadge: $("tab-gear-badge"),
+  gearAtk: $("gear-atk"),
+  gearDef: $("gear-def"),
   gearGrid: $("gear-grid"),
   inventoryList: $("inventory-list"),
   packCount: $("pack-count"),
@@ -554,31 +557,64 @@ function itemStackKey(item) {
 }
 
 function renderPackAndGear() {
-  // Equipped slots
+  // Dedicated Gear tab
+  let equippedCount = 0;
   els.gearGrid.innerHTML = "";
+  if (els.gearAtk) els.gearAtk.textContent = state.player.attack;
+  if (els.gearDef) els.gearDef.textContent = state.player.defense;
+
   for (const [slot, label] of Object.entries(SLOT_LABELS)) {
     const item = state.equipment[slot];
     const card = document.createElement("div");
     card.className = `gear-slot ${item ? "equipped" : ""}`;
     if (item) {
-      card.title = `${item.description}\nClick to unequip`;
-      card.onclick = () => executeCommand(`equip ${item.name}`);
-      card.innerHTML = `<span class="slot-name">${label}</span><span class="slot-item"></span>`;
-      let extra = "";
-      if (item.attack_bonus) extra = ` (+${item.attack_bonus})`;
-      else if (item.defense_bonus) extra = ` (+${item.defense_bonus})`;
-      card.querySelector(".slot-item").textContent = `${item.name}${extra}`;
+      equippedCount++;
+      const top = document.createElement("div");
+      top.className = "gear-slot-top";
+
+      const slotSpan = document.createElement("span");
+      slotSpan.className = "slot-name";
+      slotSpan.textContent = label;
+      top.appendChild(slotSpan);
+
+      top.appendChild(
+        makePill("Unequip", "small", () => executeCommand(`equip ${item.name}`), `Unequip ${item.name}`)
+      );
+      card.appendChild(top);
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "slot-item";
+      const bonuses = [];
+      if (item.attack_bonus) bonuses.push(`+${item.attack_bonus} Atk`);
+      if (item.defense_bonus) bonuses.push(`+${item.defense_bonus} Def`);
+      if (item.two_handed) bonuses.push("2H");
+      if (item.element) bonuses.push(item.element);
+      nameEl.textContent = bonuses.length ? `${item.name} (${bonuses.join(", ")})` : item.name;
+      card.appendChild(nameEl);
+
+      if (item.description) {
+        const desc = document.createElement("div");
+        desc.className = "slot-desc";
+        desc.textContent = item.description;
+        card.appendChild(desc);
+      }
     } else {
-      card.innerHTML = `<span class="slot-name">${label}</span><span class="slot-empty">—</span>`;
+      card.innerHTML = `<span class="slot-name">${label}</span><span class="slot-empty">Empty</span>`;
     }
     els.gearGrid.appendChild(card);
+  }
+  if (els.tabGearBadge) {
+    els.tabGearBadge.textContent = String(equippedCount);
+    els.tabGearBadge.classList.toggle("hidden", equippedCount === 0);
   }
 
   // Backpack counts & live tab badge
   const inv = state.inventory || [];
   els.packCount.textContent = `(${inv.length})`;
-  els.tabPackBadge.textContent = String(inv.length);
-  els.tabPackBadge.classList.toggle("hidden", inv.length === 0);
+  if (els.tabPackBadge) {
+    els.tabPackBadge.textContent = String(inv.length);
+    els.tabPackBadge.classList.toggle("hidden", inv.length === 0);
+  }
 
   // Detect newly added / increased items compared to the previous render
   const nextCounts = new Map();
@@ -976,14 +1012,16 @@ function handleKeyDown(e) {
 
   // Non-conflicting action shortcuts (never touch Q W E A S D Z X!)
   switch (e.code) {
-    case "KeyT":
-    case "KeyG": {
+    case "KeyT": {
       const list = state.actions.takeable;
       if (!list.length) showToast("There is nothing here to take.");
       else if (list.length === 1) executeCommand(`take ${list[0]}`);
       else executeCommand("take all");
       break;
     }
+    case "KeyG":
+      switchSideTab("gear");
+      break;
     case "KeyF": {
       if (!state.actions.can_fire) showToast(state.actions.cant_fire || "You can't fire right now.");
       else enterAim("fire", "Fire which way? Click map or press a direction key");
@@ -1200,7 +1238,7 @@ function bindUI() {
 async function boot() {
   bindUI();
   renderer = new MapRenderer(els.mapCanvas, {
-    onTileClick(tx, ty) {
+    onTileClick(tx, ty, snappedDir) {
       if (!state) return;
       stopAutoWalk();
       const [px, py] = state.map.pos;
@@ -1219,10 +1257,13 @@ async function boot() {
         if (map[key]) executeCommand(map[key]);
         return;
       }
-      // Distant tile: BFS path over explored floor
+      // Distant tile: BFS path over explored floor (routing through unlocked doors)
       const steps = engine.findPath(tx, ty);
       if (steps.length) {
         startAutoWalk(steps);
+      } else if (snappedDir) {
+        // Fallback when clicking unexplored area or beyond a locked obstacle: step 1 tile that way
+        executeCommand(snappedDir);
       }
     },
     onAimCommit(dirName) {
@@ -1253,8 +1294,8 @@ async function boot() {
     const res = engine.initGame(saved);
     els.loadingOverlay.classList.add("hidden");
     els.app.classList.remove("hidden");
-    // Trigger initial canvas resize after unhiding
-    window.dispatchEvent(new Event("resize"));
+    // Force exact canvas dimensions immediately after unhiding
+    renderer._resize();
     applyResult(res, { clear: true });
   } catch (err) {
     els.loadingStatus.textContent = `Startup error: ${err.message}`;

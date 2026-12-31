@@ -16,7 +16,7 @@ export class GameEngine {
     });
 
     onProgress("Downloading dungeon engine bundle…", 65);
-    const res = await fetch("./thegame_bundle.zip");
+    const res = await fetch("./thegame_bundle.zip?v=3");
     if (!res.ok) {
       throw new Error(`Failed to fetch thegame_bundle.zip (${res.status})`);
     }

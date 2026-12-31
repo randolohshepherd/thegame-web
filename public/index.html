@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>The Game — Browser Edition</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23141824'/><text x='32' y='45' font-size='38' text-anchor='middle' fill='%23ebb949'>⚔</text></svg>" />
-  <link rel="stylesheet" href="./css/style.css?v=2" />
+  <link rel="stylesheet" href="./css/style.css?v=3" />
   <script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
 </head>
 <body>
@@ -105,22 +105,31 @@
         </div>
       </section>
 
-      <!-- Right Column: Pack/Gear & Journal Sidebar -->
+      <!-- Right Column: Pack, Gear & Journal Sidebar -->
       <aside class="sidebar">
         <div class="side-tabs">
-          <button class="side-tab active" data-tab="pack">🎒 Pack &amp; Gear <span id="tab-pack-badge" class="tab-badge hidden">0</span></button>
-          <button class="side-tab" data-tab="journal">📜 Story &amp; Journal</button>
+          <button class="side-tab active" data-tab="pack">🎒 Pack <span id="tab-pack-badge" class="tab-badge hidden">0</span></button>
+          <button class="side-tab" data-tab="gear">🛡 Gear <span id="tab-gear-badge" class="tab-badge hidden">0</span></button>
+          <button class="side-tab" data-tab="journal">📜 Journal</button>
         </div>
 
-        <!-- Pack & Gear Tab -->
+        <!-- Pack Tab (Full-height categorized backpack) -->
         <div id="tab-pack" class="tab-panel pack-panel active">
-          <details class="panel-section gear-section" open>
-            <summary class="section-summary">Equipped</summary>
-            <div id="gear-grid" class="gear-grid"></div>
-          </details>
           <div class="panel-section backpack-section">
             <h3>Backpack <span id="pack-count" class="muted-count"></span></h3>
             <div id="inventory-list" class="inventory-list"></div>
+          </div>
+        </div>
+
+        <!-- Gear Tab (Dedicated equipped slots) -->
+        <div id="tab-gear" class="tab-panel">
+          <div class="panel-section">
+            <div class="gear-summary">
+              <span>Attack: <strong id="gear-atk">0</strong></span>
+              <span>Defense: <strong id="gear-def">0</strong></span>
+            </div>
+            <h3>Equipped Gear</h3>
+            <div id="gear-grid" class="gear-list"></div>
           </div>
         </div>
 
@@ -217,13 +226,13 @@
             <h3>Actions &amp; Shortcuts</h3>
             <ul class="key-list">
               <li><kbd>1</kbd>–<kbd>9</kbd> — Pick conversation choice</li>
-              <li><kbd>T</kbd> / <kbd>G</kbd> — Take items here</li>
+              <li><kbd>T</kbd> — Take items here</li>
               <li><kbd>F</kbd> — Fire bow / throw dagger (aim on map)</li>
               <li><kbd>V</kbd> — Zap wand (aim on map)</li>
               <li><kbd>K</kbd> — Kick foe or locked chest</li>
               <li><kbd>O</kbd> / <kbd>C</kbd> — Open / Close door or chest</li>
               <li><kbd>R</kbd> / <kbd>L</kbd> — Look around / Look that way</li>
-              <li><kbd>M</kbd> — Toggle sound · <kbd>Ctrl+S</kbd> — Save</li>
+              <li><kbd>I</kbd> Pack · <kbd>G</kbd> Gear · <kbd>J</kbd> Journal · <kbd>M</kbd> Sound</li>
             </ul>
           </div>
         </div>
@@ -249,6 +258,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=2"></script>
+  <script type="module" src="./js/main.js?v=3"></script>
 </body>
 </html>
