@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>The Game — Browser Edition</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23141824'/><text x='32' y='45' font-size='38' text-anchor='middle' fill='%23ebb949'>⚔</text></svg>" />
-  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/style.css?v=2" />
   <script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
 </head>
 <body>
@@ -108,17 +108,17 @@
       <!-- Right Column: Pack/Gear & Journal Sidebar -->
       <aside class="sidebar">
         <div class="side-tabs">
-          <button class="side-tab active" data-tab="pack">🎒 Pack &amp; Gear</button>
+          <button class="side-tab active" data-tab="pack">🎒 Pack &amp; Gear <span id="tab-pack-badge" class="tab-badge hidden">0</span></button>
           <button class="side-tab" data-tab="journal">📜 Story &amp; Journal</button>
         </div>
 
         <!-- Pack & Gear Tab -->
-        <div id="tab-pack" class="tab-panel active">
-          <div class="panel-section">
-            <h3>Equipped</h3>
+        <div id="tab-pack" class="tab-panel pack-panel active">
+          <details class="panel-section gear-section" open>
+            <summary class="section-summary">Equipped</summary>
             <div id="gear-grid" class="gear-grid"></div>
-          </div>
-          <div class="panel-section">
+          </details>
+          <div class="panel-section backpack-section">
             <h3>Backpack <span id="pack-count" class="muted-count"></span></h3>
             <div id="inventory-list" class="inventory-list"></div>
           </div>
@@ -249,6 +249,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>

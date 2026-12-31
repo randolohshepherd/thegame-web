@@ -56,6 +56,21 @@ const SLOT_LABELS = {
   amulet: "Amulet",
 };
 
+// Matches thegame/game.py INVENTORY_SECTIONS order
+const INVENTORY_SECTIONS = [
+  { heading: "Weapons", icon: "⚔", kinds: ["weapon", "bow"] },
+  { heading: "Arrows", icon: "🏹", kinds: ["ammo"] },
+  { heading: "Armor", icon: "🛡", kinds: ["armor"] },
+  { heading: "Wands", icon: "⚡", kinds: ["wand"] },
+  { heading: "Scrolls", icon: "📜", kinds: ["scroll"] },
+  { heading: "Potions", icon: "🧪", kinds: ["potion"] },
+  { heading: "Food", icon: "🍖", kinds: ["food"] },
+  { heading: "Rings & Amulets", icon: "💍", kinds: ["ring", "amulet"] },
+  { heading: "Valuables", icon: "💎", kinds: ["valuable"] },
+  { heading: "Quest & Other", icon: "✦", kinds: [] },
+];
+const SORTED_KINDS = new Set(INVENTORY_SECTIONS.flatMap((s) => s.kinds));
+
 const engine = new GameEngine();
 const audio = new WebAudioEngine();
 
@@ -65,6 +80,7 @@ let aimMode = null; // { commandPrefix, label, allowAround }
 let walkTimer = null;
 let toastTimer = null;
 let legendBuilt = false;
+let prevInventoryCounts = null; // Map<signature, totalQty> for highlighting newly obtained items
 
 // DOM references
 const $ = (id) => document.getElementById(id);
@@ -95,6 +111,7 @@ const els = {
   actionBar: $("action-bar"),
   storyLog: $("story-log"),
   dialogueBox: $("dialogue-box"),
+  tabPackBadge: $("tab-pack-badge"),
   gearGrid: $("gear-grid"),
   inventoryList: $("inventory-list"),
   packCount: $("pack-count"),
@@ -294,7 +311,10 @@ function startAutoWalk(steps) {
 // ---------------------------------------------------------------- Turn Execution
 
 function applyResult(res, { clear = false } = {}) {
-  if (clear) clearLog();
+  if (clear) {
+    clearLog();
+    prevInventoryCounts = null;
+  }
 
   if (res.autosave_json) {
     storeSave(res.autosave_json);
@@ -324,6 +344,7 @@ function applyResult(res, { clear = false } = {}) {
       audio.playTurnSounds(revived.sounds);
       audio.setAmbience(revived.ambience);
       state = revived.state;
+      prevInventoryCounts = null;
       renderAll();
     }
     return;
@@ -407,7 +428,10 @@ function makePill(label, cls, onClick, title = "") {
   btn.className = `pill ${cls}`;
   btn.textContent = label;
   if (title) btn.title = title;
-  btn.onclick = onClick;
+  btn.onclick = (e) => {
+    btn.blur();
+    onClick(e);
+  };
   return btn;
 }
 
@@ -523,6 +547,12 @@ function renderDialogue() {
   });
 }
 
+function itemStackKey(item) {
+  // Equipped items always get their own row; identical unequipped items stack cleanly
+  if (item.equipped_slot) return `eq:${item.equipped_slot}:${item.index}`;
+  return `${item.kind}|${item.name}|${item.charges}|${item.attack_bonus}|${item.defense_bonus}|${item.key_item ? 1 : 0}`;
+}
+
 function renderPackAndGear() {
   // Equipped slots
   els.gearGrid.innerHTML = "";
@@ -544,9 +574,37 @@ function renderPackAndGear() {
     els.gearGrid.appendChild(card);
   }
 
-  // Backpack
+  // Backpack counts & live tab badge
   const inv = state.inventory || [];
   els.packCount.textContent = `(${inv.length})`;
+  els.tabPackBadge.textContent = String(inv.length);
+  els.tabPackBadge.classList.toggle("hidden", inv.length === 0);
+
+  // Detect newly added / increased items compared to the previous render
+  const nextCounts = new Map();
+  for (const item of inv) {
+    const sig = `${item.kind}|${item.name}`;
+    nextCounts.set(sig, (nextCounts.get(sig) || 0) + Math.max(1, item.count || 1));
+  }
+  const newlyAddedSigs = new Set();
+  if (prevInventoryCounts !== null) {
+    for (const [sig, qty] of nextCounts.entries()) {
+      if (qty > (prevInventoryCounts.get(sig) || 0)) {
+        newlyAddedSigs.add(sig);
+      }
+    }
+  }
+  prevInventoryCounts = nextCounts;
+
+  if (newlyAddedSigs.size > 0) {
+    els.tabPackBadge.classList.remove("pulse");
+    // Force reflow so pulse restarts cleanly on consecutive pickups
+    void els.tabPackBadge.offsetWidth;
+    els.tabPackBadge.classList.add("pulse");
+  }
+
+  // Preserve current scroll position when nothing new was added
+  const prevScrollTop = els.inventoryList.scrollTop;
   els.inventoryList.innerHTML = "";
 
   if (!inv.length) {
@@ -557,70 +615,131 @@ function renderPackAndGear() {
     return;
   }
 
-  for (const item of inv) {
-    const row = document.createElement("div");
-    row.className = "inv-row";
-    row.title = item.description;
+  let firstNewRow = null;
 
-    const top = document.createElement("div");
-    top.className = "inv-top";
+  // Group backpack items by type in canonical INVENTORY_SECTIONS order
+  for (const section of INVENTORY_SECTIONS) {
+    const matched = inv.filter((item) =>
+      section.kinds.length
+        ? section.kinds.includes(item.kind)
+        : !SORTED_KINDS.has(item.kind)
+    );
+    if (!matched.length) continue;
 
-    const nameEl = document.createElement("span");
-    nameEl.className = "inv-name";
-    let label = item.count > 1 ? `${item.name} ×${item.count}` : item.name;
-    if (item.kind === "wand") label += ` (${item.charges})`;
-    nameEl.textContent = label;
-    top.appendChild(nameEl);
+    // Sort: equipped first, then by kind order within section, then alphabetically
+    matched.sort((a, b) => {
+      const eqDiff = (a.equipped_slot ? 0 : 1) - (b.equipped_slot ? 0 : 1);
+      if (eqDiff !== 0) return eqDiff;
+      if (section.kinds.length > 1) {
+        const kDiff = section.kinds.indexOf(a.kind) - section.kinds.indexOf(b.kind);
+        if (kDiff !== 0) return kDiff;
+      }
+      return a.name.localeCompare(b.name);
+    });
 
-    if (item.equipped_slot) {
-      const tag = document.createElement("span");
-      tag.className = "inv-tag";
-      tag.textContent = item.equipped_slot;
-      top.appendChild(tag);
-    } else if (item.key_item) {
-      const tag = document.createElement("span");
-      tag.className = "inv-tag";
-      tag.textContent = "quest";
-      top.appendChild(tag);
-    }
-    row.appendChild(top);
-
-    const actions = document.createElement("div");
-    actions.className = "inv-actions";
-
-    if (item.usable) {
-      const verb = item.kind === "scroll" ? "Read" : "Drink";
-      actions.appendChild(
-        makePill(verb, "primary small", () => {
-          if (item.needs_aim) {
-            enterAim(`use ${item.name}`, `Read ${item.name} which way? Click map or press a direction key`);
-          } else {
-            executeCommand(`use ${item.name}`);
-          }
-        })
-      );
-    }
-    if (item.edible) {
-      actions.appendChild(makePill("Eat", "primary small", () => executeCommand(`eat ${item.name}`)));
-    }
-    if (item.equippable) {
-      actions.appendChild(
-        makePill(item.equipped_slot ? "Unequip" : "Equip", "accent small", () => executeCommand(`equip ${item.name}`))
-      );
-    }
-    if (item.zappable) {
-      actions.appendChild(
-        makePill("Zap", "combat small", () =>
-          enterAim(`zap ${item.name}`, `Zap ${item.name} which way? Click map or press a direction key`)
-        )
-      );
-    }
-    if (!item.key_item) {
-      actions.appendChild(makePill("Drop", "small", () => executeCommand(`drop ${item.name}`)));
+    // Stack identical unequipped items onto a single compact row
+    const groupedRows = [];
+    const byKey = new Map();
+    for (const item of matched) {
+      const key = itemStackKey(item);
+      const qty = Math.max(1, item.count || 1);
+      if (!item.equipped_slot && byKey.has(key)) {
+        byKey.get(key).qty += qty;
+      } else {
+        const entry = { item, qty };
+        groupedRows.push(entry);
+        if (!item.equipped_slot) byKey.set(key, entry);
+      }
     }
 
-    row.appendChild(actions);
-    els.inventoryList.appendChild(row);
+    const groupEl = document.createElement("div");
+    groupEl.className = "inv-group";
+
+    const headerEl = document.createElement("div");
+    headerEl.className = "inv-group-header";
+    const sectionQty = matched.reduce((s, it) => s + Math.max(1, it.count || 1), 0);
+    headerEl.innerHTML = `<span>${section.icon} ${section.heading}</span><span class="inv-group-count">${sectionQty}</span>`;
+    groupEl.appendChild(headerEl);
+
+    for (const { item, qty } of groupedRows) {
+      const row = document.createElement("div");
+      const sig = `${item.kind}|${item.name}`;
+      const isNew = newlyAddedSigs.has(sig);
+      row.className = `inv-row${isNew ? " newly-added" : ""}`;
+      row.title = item.description;
+      if (isNew && !firstNewRow) firstNewRow = row;
+
+      const top = document.createElement("div");
+      top.className = "inv-top";
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "inv-name";
+      let label = qty > 1 ? `${item.name} ×${qty}` : item.name;
+      if (item.kind === "wand") label += ` (${item.charges})`;
+      else if (item.attack_bonus && item.kind !== "ammo") label += ` (+${item.attack_bonus})`;
+      else if (item.defense_bonus) label += ` (+${item.defense_bonus})`;
+      nameEl.textContent = label;
+      top.appendChild(nameEl);
+
+      if (item.equipped_slot) {
+        const tag = document.createElement("span");
+        tag.className = "inv-tag";
+        tag.textContent = item.equipped_slot;
+        top.appendChild(tag);
+      } else if (item.key_item) {
+        const tag = document.createElement("span");
+        tag.className = "inv-tag quest";
+        tag.textContent = "quest";
+        top.appendChild(tag);
+      }
+      row.appendChild(top);
+
+      const actions = document.createElement("div");
+      actions.className = "inv-actions";
+
+      if (item.usable) {
+        const verb = item.kind === "scroll" ? "Read" : "Drink";
+        actions.appendChild(
+          makePill(verb, "primary small", () => {
+            if (item.needs_aim) {
+              enterAim(`use ${item.name}`, `Read ${item.name} which way? Click map or press a direction key`);
+            } else {
+              executeCommand(`use ${item.name}`);
+            }
+          })
+        );
+      }
+      if (item.edible) {
+        actions.appendChild(makePill("Eat", "primary small", () => executeCommand(`eat ${item.name}`)));
+      }
+      if (item.equippable) {
+        actions.appendChild(
+          makePill(item.equipped_slot ? "Unequip" : "Equip", "accent small", () => executeCommand(`equip ${item.name}`))
+        );
+      }
+      if (item.zappable) {
+        actions.appendChild(
+          makePill("Zap", "combat small", () =>
+            enterAim(`zap ${item.name}`, `Zap ${item.name} which way? Click map or press a direction key`)
+          )
+        );
+      }
+      if (!item.key_item) {
+        actions.appendChild(makePill("Drop", "small", () => executeCommand(`drop ${item.name}`)));
+      }
+
+      row.appendChild(actions);
+      groupEl.appendChild(row);
+    }
+
+    els.inventoryList.appendChild(groupEl);
+  }
+
+  // Scroll newly obtained item into view immediately, or restore previous scroll position
+  if (firstNewRow && $("tab-pack").classList.contains("active")) {
+    firstNewRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  } else {
+    els.inventoryList.scrollTop = prevScrollTop;
   }
 }
 
@@ -691,7 +810,10 @@ function renderTradeModal() {
       row.className = "trade-row";
       row.innerHTML = `<div><strong></strong><div class="trade-price">${w.price} gold</div></div>`;
       row.querySelector("strong").textContent = w.name;
-      const btn = makePill("Buy", w.can_afford ? "primary small" : "small", () => executeCommand(`buy ${w.name}`));
+      const btn = makePill("Buy", w.can_afford ? "primary small" : "small", () => {
+        const res = executeCommand(`buy ${w.name}`);
+        if (!res.only_error) showToast(`Bought ${w.name} — added to Pack.`);
+      });
       btn.disabled = !w.can_afford;
       row.appendChild(btn);
       els.tradeBuyList.appendChild(row);
